@@ -1,0 +1,28 @@
+# Nasazení na GitHub Pages při každé změně odkazu.
+# Vlastní workflow = neplatí limit 10 sestavení za hodinu jako u nasazení z větve.
+name: Pages
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false   # běží max. 1 nasazení + 1 čekající (nejnovější), dávka změn se sloučí
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.d.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: .
+      - id: d
+        uses: actions/deploy-pages@v4
