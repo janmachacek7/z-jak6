@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Přesměrování</title>
+<style>
+  body { font: 16px/1.5 system-ui, sans-serif; display: grid; place-items: center; min-height: 90vh; margin: 0; color: #1b1b1b; }
+  main { max-width: 520px; padding: 20px; text-align: center; }
+  #stav { color: #555; }
+</style>
+</head>
+<body>
+<main>
+  <p id="stav">Přesměrovávám…</p>
+  <noscript>Pro přesměrování je potřeba zapnutý JavaScript.</noscript>
+</main>
+<script>
+/* Odkaz <doména>/<kód>: soubor l/<SHA-256("<doména>|kód")[0..40]>.txt obsahuje cíl zašifrovaný kódem.
+   Doména = adresa, na které stránka běží (soubor CNAME) a musí se shodovat s vlastností DOMENA v Apps Scriptu.
+   Stejný algoritmus má Apps Script (Kod.gs: souborProSlug_, zasifrovat_). */
+(async () => {
+  const D = location.hostname.toLowerCase();
+  const stav = document.getElementById('stav');
+  const nenalezeno = () => {
+    stav.innerHTML = 'Odkaz <b></b> neexistuje nebo byl zrušen.<br><a href="/"></a>';
+    stav.querySelector('a').textContent = 'Zkracovač ' + D;
+    stav.querySelector('b').textContent = D + location.pathname;
+  };
+  try {
+    const slug = decodeURIComponent(location.pathname).replace(/^\/+|\/+$/g, '').toLowerCase();
+    if (!/^[a-z0-9-]{3,40}$/.test(slug)) return nenalezeno();
+    const enc = new TextEncoder();
+    const hex = b => Array.from(new Uint8Array(b), x => x.toString(16).padStart(2, '0')).join('');
+    const hash = hex(await crypto.subtle.digest('SHA-256', enc.encode(D + '|' + slug))).slice(0, 40);
+    const res = await fetch('/l/' + hash + '.txt', { cache: 'no-store' });
+    if (!res.ok) return nenalezeno();
+    const [verze, nonce, sifra] = (await res.text()).trim().split('.');
+    if (verze !== 'v1') return nenalezeno();
+    const hmac = async (klic, zprava) => new Uint8Array(await crypto.subtle.sign('HMAC',
+      await crypto.subtle.importKey('raw', klic, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']), zprava));
+    const klic = await hmac(enc.encode(D + '|klic'), enc.encode(slug));
+    const data = new Uint8Array(sifra.match(/../g).map(h => parseInt(h, 16)));
+    for (let i = 0; i * 32 < data.length; i++) {
+      const proud = await hmac(klic, enc.encode(nonce + ':' + i));
+      for (let j = 0; j < 32 && i * 32 + j < data.length; j++) data[i * 32 + j] ^= proud[j];
+    }
+    const cil = new TextDecoder().decode(data);
+    if (!/^https?:\/\//i.test(cil)) return nenalezeno();
+    location.replace(cil);
+  } catch (e) { nenalezeno(); }
+})();
+</script>
+</body>
+</html>
