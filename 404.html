@@ -21,6 +21,8 @@
 /* Odkaz <doména>/<kód>: soubor l/<SHA-256("<doména>|kód")[0..40]>.txt obsahuje cíl zašifrovaný kódem.
    Doména = adresa, na které stránka běží (soubor CNAME) a musí se shodovat s vlastností DOMENA v Apps Scriptu.
    Stejný algoritmus má Apps Script (Kod.gs: souborProSlug_, zasifrovat_). */
+/* Adresa implementace Apps Scriptu s přístupem „Kdokoli“ pro statistiky; prázdné = statistiky vypnuté. */
+const STATISTIKY = 'https://script.google.com/macros/s/AKfycbyvl9n7SnhcWr6hBqVq4ZrAnrtk7608HioqokLyLGzxQvxhAVAcv2eYNVM7qw3YCcbB7Q/exec'.indexOf('{{') === 0 ? '' : 'https://script.google.com/macros/s/AKfycbyvl9n7SnhcWr6hBqVq4ZrAnrtk7608HioqokLyLGzxQvxhAVAcv2eYNVM7qw3YCcbB7Q/exec';
 (async () => {
   const D = location.hostname.toLowerCase();
   const stav = document.getElementById('stav');
@@ -49,6 +51,15 @@
     }
     const cil = new TextDecoder().decode(data);
     if (!/^https?:\/\//i.test(cil)) return nenalezeno();
+    // Statistika: jen anonymní souhrnná čísla (soubor odkazu, mobil/počítač, zdroj). Bez IP, bez cookies.
+    if (STATISTIKY) try {
+      const zarizeni = /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ? 'm' : 'p';
+      const ref = document.referrer.toLowerCase();
+      const zdroj = /[?&]q(=|&|$)/.test(location.search) ? 'q'
+        : !ref ? 'd'
+        : /mail\.|outlook\.|webmail|posta\.|email\.seznam/.test(ref) ? 'e' : 'w';
+      navigator.sendBeacon(STATISTIKY, 'v1|' + hash + '|' + zarizeni + '|' + zdroj);
+    } catch (e) { /* statistika nesmí zdržet přesměrování */ }
     location.replace(cil);
   } catch (e) { nenalezeno(); }
 })();
